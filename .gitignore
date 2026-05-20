@@ -1,0 +1,29 @@
+# Ambiente virtuale
+venv/
+env/
+ENV/
+
+# Python
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+.Python
+
+# File di dati (opzionale, se vuoi salvare i risultati rimuovi queste righe)
+data/raw/
+data/processed/
+
+# Logs
+*.log
+
+# IDE
+.vscode/
+.idea/
+
+# Mesa
+mesa_experiments/
+
+# File di sistema
+.DS_Store
+Thumbs.db
