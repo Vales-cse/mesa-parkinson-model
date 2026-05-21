@@ -1,28 +1,34 @@
 """Parkinson's Disease Multi-Agent Model."""
 from .model import ParkinsonModel
 from .agents import (
-    NeuronAgent, 
-    MicrogliaAgent, 
-    AstrocyteAgent,
-    MitochondrionAgent, 
-    AlphaSynucleinAgent,
-    NeuronState,
-    MitochondrionState,
+    # Enumerations
     AlphaSynState,
+    MitochondrionState,
+    NeuronState,
     MicrogliaState,
-    AstrocyteState
+    AstrocyteState,
+    GBAState,
+    # Agents
+    AlphaSynucleinAgent,
+    MitochondrionAgent,
+    NeuronAgent,
+    MicrogliaAgent,
+    AstrocyteAgent,
+    GBAAgent,
 )
 
 __all__ = [
     'ParkinsonModel',
-    'NeuronAgent',
-    'MicrogliaAgent', 
-    'AstrocyteAgent',
-    'MitochondrionAgent',
-    'AlphaSynucleinAgent',
-    'NeuronState',
-    'MitochondrionState',
     'AlphaSynState',
+    'MitochondrionState',
+    'NeuronState',
     'MicrogliaState',
-    'AstrocyteState'
+    'AstrocyteState',
+    'GBAState',
+    'AlphaSynucleinAgent',
+    'MitochondrionAgent',
+    'NeuronAgent',
+    'MicrogliaAgent',
+    'AstrocyteAgent',
+    'GBAAgent',
 ]
