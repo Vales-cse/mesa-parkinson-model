@@ -1,6 +1,49 @@
-"""Agent definitions for Parkinson's Disease model based on formal specification."""
+"""
+Agent definitions for Parkinson's Disease model based on formal specification.
+"""
 from enum import Enum, auto
 import mesa
+
+
+# ============================================================================
+# Base class with logging functionality
+# ============================================================================
+
+class LoggableAgent(mesa.Agent):
+    """
+    Abstract base class providing logging functionality for all agents.
+    """
+    
+    def __init__(self, model):
+        super().__init__(model)
+    
+    def _log_transition(self, action, old_state=None):
+        """
+        Log causal event for graph extraction.
+        
+        Args:
+            action: The action that caused the transition
+            old_state: Previous state (if None, uses current state as old)
+        """
+        if hasattr(self.model, 'logger') and self.model.logger:
+            # Get state name safely
+            if old_state is not None and hasattr(old_state, 'name'):
+                old = old_state.name
+            elif old_state is not None:
+                old = str(old_state)
+            else:
+                old = self.state.name if hasattr(self.state, 'name') else str(self.state)
+            
+            new = self.state.name if hasattr(self.state, 'name') else str(self.state)
+            
+            self.model.logger.log_transition(
+                step=self.model.steps if hasattr(self.model, 'steps') else 0,
+                agent_type=self.__class__.__name__,
+                agent_id=str(self.unique_id),
+                action=action,
+                old_state=old,
+                new_state=new
+            )
 
 
 # ============================================================================
@@ -9,54 +52,54 @@ import mesa
 
 class AlphaSynState(Enum):
     """States for α-synuclein agent (Section 3.1)."""
-    MONOMER = auto()      # Healthy monomeric state
-    OLIGOMER = auto()     # Toxic oligomeric conformation
-    FIBRIL = auto()       # Fibrillar aggregated state
-    MUTATED = auto()      # Genetically mutated state
+    MONOMER = auto()
+    OLIGOMER = auto()
+    FIBRIL = auto()
+    MUTATED = auto()
 
 
 class MitochondrionState(Enum):
     """States for mitochondrion agent (Section 3.2)."""
-    EFFICIENT = auto()    # Normal functioning
-    DYSFUNCTIONAL = auto() # Impaired function
-    FRAGMENTED = auto()   # Fragmented morphology
-    PERMEABLE = auto()    # Permeabilized membrane
+    EFFICIENT = auto()
+    DYSFUNCTIONAL = auto()
+    FRAGMENTED = auto()
+    PERMEABLE = auto()
 
 
 class NeuronState(Enum):
     """States for dopaminergic neuron agent (Section 3.3)."""
-    HEALTHY = auto()      # Normal functioning
-    STRESSED = auto()     # Under oxidative stress
-    MITO_DYSF = auto()    # With dysfunctional mitochondria
-    APOPTOTIC = auto()    # Undergoing cell death
+    HEALTHY = auto()
+    STRESSED = auto()
+    MITO_DYSF = auto()
+    APOPTOTIC = auto()
 
 
 class MicrogliaState(Enum):
     """States for microglia agent (Section 3.4)."""
-    SURVEILLANT = auto()  # Resting, monitoring state
-    ACTIVATED = auto()    # Activated immune response
-    INFLAMMATORY = auto() # Chronic pro-inflammatory state
-    PHAGOCYTIC = auto()   # Engulfing pathogens/debris
+    SURVEILLANT = auto()
+    ACTIVATED = auto()
+    INFLAMMATORY = auto()
+    PHAGOCYTIC = auto()
 
 
 class AstrocyteState(Enum):
     """States for astrocyte agent (Section 3.5)."""
-    SUPPORTIVE = auto()   # Normal homeostatic function
-    REACTIVE = auto()     # Reactive astrogliosis
-    TOXIC = auto()        # Neurotoxic phenotype
+    SUPPORTIVE = auto()
+    REACTIVE = auto()
+    TOXIC = auto()
 
 
 class GBAState(Enum):
     """States for genetic risk agent (Section 3.6)."""
-    WILDTYPE = auto()     # Normal enzyme function
-    MUTATED = auto()      # Pathogenic mutation
+    WILDTYPE = auto()
+    MUTATED = auto()
 
 
 # ============================================================================
 # α-Synuclein Agent
 # ============================================================================
 
-class AlphaSynucleinAgent(mesa.Agent):
+class AlphaSynucleinAgent(LoggableAgent):
     """
     α-synuclein protein agent.
     
@@ -84,12 +127,13 @@ class AlphaSynucleinAgent(mesa.Agent):
         monomer -> oligomer (low probability for wild-type)
         mutated -> oligomer (higher probability)
         """
+        old_state = self.state
         if self.state == AlphaSynState.MONOMER:
             self.state = AlphaSynState.OLIGOMER
-            self._log_transition("confChange")
+            self._log_transition("confChange", old_state)
         elif self.state == AlphaSynState.MUTATED:
             self.state = AlphaSynState.OLIGOMER
-            self._log_transition("confChange")
+            self._log_transition("confChange", old_state)
     
     def aggregate(self):
         """
@@ -97,8 +141,9 @@ class AlphaSynucleinAgent(mesa.Agent):
         oligomer -> fibril
         """
         if self.state == AlphaSynState.OLIGOMER:
+            old_state = self.state
             self.state = AlphaSynState.FIBRIL
-            self._log_transition("aggregate")
+            self._log_transition("aggregate", old_state)
     
     def propagate(self):
         """
@@ -108,7 +153,6 @@ class AlphaSynucleinAgent(mesa.Agent):
         """
         if self.state in [AlphaSynState.OLIGOMER, AlphaSynState.FIBRIL]:
             self._log_transition("propagate")
-            # Interaction will be handled by the model
             return True
         return False
     
@@ -117,33 +161,21 @@ class AlphaSynucleinAgent(mesa.Agent):
     def receive_mutation(self):
         """Reactive action: respond to genetic mutation trigger."""
         if self.state == AlphaSynState.MONOMER:
+            old_state = self.state
             self.state = AlphaSynState.MUTATED
             self.is_mutated = True
-            self._log_transition("receiveMutation")
+            self._log_transition("receiveMutation", old_state)
     
     def bind_membrane(self):
         """Reactive action: interact with cellular membranes."""
-        # No state change, just interaction
         self._log_transition("bindMembrane")
-    
-    def _log_transition(self, action):
-        """Log causal event for graph extraction."""
-        if hasattr(self.model, 'causal_log'):
-            self.model.causal_log.append({
-                'step': self.model.steps if hasattr(self.model, 'steps') else 0,
-                'agent_type': 'AlphaSynuclein',
-                'agent_id': str(self.unique_id),
-                'action': action,
-                'old_state': self.state.name if hasattr(self.state, 'name') else str(self.state),
-                'new_state': self.state.name if hasattr(self.state, 'name') else str(self.state)
-            })
 
 
 # ============================================================================
 # Mitochondrion Agent
 # ============================================================================
 
-class MitochondrionAgent(mesa.Agent):
+class MitochondrionAgent(LoggableAgent):
     """
     Mitochondrion organelle agent.
     
@@ -179,9 +211,7 @@ class MitochondrionAgent(mesa.Agent):
         elif self.state == MitochondrionState.FRAGMENTED:
             # Reduced ATP, state unchanged
             pass
-        elif self.state == MitochondrionState.PERMEABLE:
-            # No effect
-            pass
+        # permeable: no effect
         self._log_transition("produceATP", old_state)
     
     def fragment(self):
@@ -244,25 +274,13 @@ class MitochondrionAgent(mesa.Agent):
         elif self.state == MitochondrionState.PERMEABLE:
             self.state = MitochondrionState.DYSFUNCTIONAL
         self._log_transition("respondToMitophagy", old_state)
-    
-    def _log_transition(self, action, old_state):
-        """Log causal event for graph extraction."""
-        if hasattr(self.model, 'causal_log'):
-            self.model.causal_log.append({
-                'step': self.model.steps if hasattr(self.model, 'steps') else 0,
-                'agent_type': 'Mitochondrion',
-                'agent_id': str(self.unique_id),
-                'action': action,
-                'old_state': old_state.name if hasattr(old_state, 'name') else str(old_state),
-                'new_state': self.state.name if hasattr(self.state, 'name') else str(self.state)
-            })
 
 
 # ============================================================================
 # Neuron Agent
 # ============================================================================
 
-class NeuronAgent(mesa.Agent):
+class NeuronAgent(LoggableAgent):
     """
     Dopaminergic neuron agent.
     
@@ -279,7 +297,6 @@ class NeuronAgent(mesa.Agent):
     
     def step(self):
         """Execute active actions and manage contained agents."""
-        # Step all contained agents
         for m in self.mitochondria:
             m.step()
         for a in self.alpha_synucleins:
@@ -288,21 +305,12 @@ class NeuronAgent(mesa.Agent):
     # Active Actions (L_A)
     
     def produce_neurotransmitter(self):
-        """
-        Active action: generate dopamine.
-        healthy -> healthy
-        stressed -> stressed (reduced production)
-        mitoDysf -> mitoDysf (severely reduced)
-        """
+        """Active action: generate dopamine."""
         self._log_transition("produceNeurotransmitter")
     
     def request_energy(self):
-        """
-        Active action: demand ATP from mitochondria.
-        No state change, triggers interaction with mitochondria.
-        """
+        """Active action: demand ATP from mitochondria."""
         self._log_transition("requestEnergy")
-        # Interaction will be handled by the model
         return True
     
     def apoptosis(self):
@@ -333,10 +341,13 @@ class NeuronAgent(mesa.Agent):
     def sense_ATP_deficit(self):
         """
         Reactive action: detect energy shortage.
+        healthy -> stressed
         stressed -> mitoDysf
         """
         old_state = self.state
-        if self.state == NeuronState.STRESSED:
+        if self.state == NeuronState.HEALTHY:
+            self.state = NeuronState.STRESSED
+        elif self.state == NeuronState.STRESSED:
             self.state = NeuronState.MITO_DYSF
         self._log_transition("senseATPDeficit", old_state)
     
@@ -355,25 +366,13 @@ class NeuronAgent(mesa.Agent):
         elif self.state == NeuronState.MITO_DYSF:
             self.state = NeuronState.APOPTOTIC
         self._log_transition("receiveStress", old_state)
-    
-    def _log_transition(self, action, old_state=None):
-        """Log causal event for graph extraction."""
-        if hasattr(self.model, 'causal_log'):
-            self.model.causal_log.append({
-                'step': self.model.steps if hasattr(self.model, 'steps') else 0,
-                'agent_type': 'Neuron',
-                'agent_id': str(self.unique_id),
-                'action': action,
-                'old_state': old_state.name if old_state and hasattr(old_state, 'name') else self.state.name,
-                'new_state': self.state.name if hasattr(self.state, 'name') else str(self.state)
-            })
 
 
 # ============================================================================
 # Microglia Agent
 # ============================================================================
 
-class MicrogliaAgent(mesa.Agent):
+class MicrogliaAgent(LoggableAgent):
     """
     Microglia immune cell agent.
     
@@ -396,7 +395,6 @@ class MicrogliaAgent(mesa.Agent):
         """
         Active action: secrete inflammatory mediators.
         activated -> inflammatory
-        inflammatory -> inflammatory (chronic)
         """
         old_state = self.state
         if self.state == MicrogliaState.ACTIVATED:
@@ -407,7 +405,6 @@ class MicrogliaAgent(mesa.Agent):
         """
         Active action: engulf α-syn aggregates or debris.
         activated/inflammatory -> phagocytic
-        phagocytic -> phagocytic
         """
         old_state = self.state
         if self.state in [MicrogliaState.ACTIVATED, MicrogliaState.INFLAMMATORY]:
@@ -415,10 +412,7 @@ class MicrogliaAgent(mesa.Agent):
         self._log_transition("phagocytose", old_state)
     
     def migrate(self):
-        """
-        Active action: move toward damage signals.
-        No state change (movement handled by grid).
-        """
+        """Active action: move toward damage signals."""
         self._log_transition("migrate")
     
     # Reactive Actions (L_R)
@@ -427,7 +421,6 @@ class MicrogliaAgent(mesa.Agent):
         """
         Reactive action: detect neuronal stress.
         surveillant -> activated
-        activated -> activated (remains)
         """
         old_state = self.state
         if self.state == MicrogliaState.SURVEILLANT:
@@ -462,25 +455,13 @@ class MicrogliaAgent(mesa.Agent):
         elif self.state == MicrogliaState.PHAGOCYTIC:
             self.state = MicrogliaState.INFLAMMATORY
         self._log_transition("receiveCytokines", old_state)
-    
-    def _log_transition(self, action, old_state=None):
-        """Log causal event for graph extraction."""
-        if hasattr(self.model, 'causal_log'):
-            self.model.causal_log.append({
-                'step': self.model.steps if hasattr(self.model, 'steps') else 0,
-                'agent_type': 'Microglia',
-                'agent_id': str(self.unique_id),
-                'action': action,
-                'old_state': old_state.name if old_state and hasattr(old_state, 'name') else self.state.name,
-                'new_state': self.state.name if hasattr(self.state, 'name') else str(self.state)
-            })
 
 
 # ============================================================================
 # Astrocyte Agent
 # ============================================================================
 
-class AstrocyteAgent(mesa.Agent):
+class AstrocyteAgent(LoggableAgent):
     """
     Astrocyte glial cell agent.
     
@@ -500,16 +481,13 @@ class AstrocyteAgent(mesa.Agent):
     # Active Actions (L_A)
     
     def provide_support(self):
-        """
-        Active action: supply nutrients to neurons.
-        supportive -> supportive
-        """
+        """Active action: supply nutrients to neurons."""
         self._log_transition("provideSupport")
     
     def release_factors(self):
         """
         Active action: release gliotransmitters.
-        reactive -> toxic (if factors are inflammatory)
+        reactive -> toxic
         """
         old_state = self.state
         if self.state == AstrocyteState.REACTIVE:
@@ -553,18 +531,6 @@ class AstrocyteAgent(mesa.Agent):
         elif self.state == AstrocyteState.REACTIVE:
             self.state = AstrocyteState.TOXIC
         self._log_transition("receiveDamage", old_state)
-    
-    def _log_transition(self, action, old_state=None):
-        """Log causal event for graph extraction."""
-        if hasattr(self.model, 'causal_log'):
-            self.model.causal_log.append({
-                'step': self.model.steps if hasattr(self.model, 'steps') else 0,
-                'agent_type': 'Astrocyte',
-                'agent_id': str(self.unique_id),
-                'action': action,
-                'old_state': old_state.name if old_state and hasattr(old_state, 'name') else self.state.name,
-                'new_state': self.state.name if hasattr(self.state, 'name') else str(self.state)
-            })
 
 
 # ============================================================================
@@ -574,8 +540,8 @@ class AstrocyteAgent(mesa.Agent):
 class GBAAgent:
     """
     Genetic risk factor agent (GBA).
-    Note: This is not a Mesa agent (no step/movement), just a parameter holder
-    that modulates transition probabilities in the model (computational trick!).
+    Note: This is not a Mesa agent (no step/movement, no unique_id),
+    just a parameter holder that modulates transition probabilities.
     
     States: WILDTYPE, MUTATED
     Active actions: impairLysosome, affectSynapticVesicles
@@ -587,33 +553,16 @@ class GBAAgent:
         self.state = initial_state
         self.is_mutated = (initial_state == GBAState.MUTATED)
     
-    # Active Actions (L_A)
-    
     def impair_lysosome(self):
-        """
-        Active action: disrupt lysosomal function.
-        This increases probability of α-syn aggregation.
-        """
-        if self.state == GBAState.MUTATED:
-            return True  # Signal to increase α-syn aggregation probability
-        return False
+        """Active action: disrupt lysosomal function."""
+        return self.is_mutated
     
     def affect_synaptic_vesicles(self):
-        """
-        Active action: alter synaptic vesicle trafficking.
-        This directly stresses neurons.
-        """
-        if self.state == GBAState.MUTATED:
-            return True  # Signal to stress neurons
-        return False
-    
-    # Reactive Actions (L_R)
+        """Active action: alter synaptic vesicle trafficking."""
+        return self.is_mutated
     
     def respond_to_mutation(self):
-        """
-        Reactive action: trigger pathological cascade.
-        wildtype -> mutated
-        """
+        """Reactive action: trigger pathological cascade."""
         if self.state == GBAState.WILDTYPE:
             self.state = GBAState.MUTATED
             self.is_mutated = True

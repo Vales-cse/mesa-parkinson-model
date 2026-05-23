@@ -1,5 +1,6 @@
 """Parkinson's Disease Multi-Agent Model."""
 from .model import ParkinsonModel
+from .logger import CausalLogger
 from .agents import (
     # Enumerations
     AlphaSynState,
@@ -19,6 +20,7 @@ from .agents import (
 
 __all__ = [
     'ParkinsonModel',
+    'CausalLogger',
     'AlphaSynState',
     'MitochondrionState',
     'NeuronState',
