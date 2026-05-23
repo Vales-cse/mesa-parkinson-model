@@ -16,6 +16,8 @@ data/processed/
 
 # Logs
 *.log
+*.csv
+*.json
 
 # IDE
 .vscode/
