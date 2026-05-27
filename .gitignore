@@ -18,6 +18,7 @@ data/processed/
 *.log
 *.csv
 *.json
+*.graphml
 
 # IDE
 .vscode/

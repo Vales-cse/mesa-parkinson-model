@@ -1,6 +1,18 @@
+# Core dependencies
 mesa>=3.0,<4.0
 numpy>=1.24.0
 pandas>=2.0.0
+
+# Graph analysis
 networkx>=3.0
+python-louvain>=0.16
+lxml>=4.9.0
+
+# Visualization
 matplotlib>=3.7.0
+
+# Configuration and data
 pyyaml>=6.0
+
+# Optional for JSON export
+orjson>=3.8.0
