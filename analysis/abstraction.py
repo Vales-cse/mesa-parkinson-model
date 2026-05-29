@@ -146,87 +146,136 @@ class GraphAbstraction:
         """
         Apply agent type clustering.
         Groups all agents of the same type into a single node.
-        
-        Args:
-            type_map: Dict mapping agent_id to type string
-                     e.g., {'neuron_0': 'Neuron', 'mito_0_0': 'Mitochondrion'}
-        
-        Returns:
-            Abstracted graph G^(type) where nodes are agent types
         """
         G_abstract = nx.DiGraph()
         
-        # Map each node to its type
+        # Clean type names for better readability
+        type_clean = {
+            'NeuronAgent': 'Neuron',
+            'MicrogliaAgent': 'Microglia',
+            'AstrocyteAgent': 'Astrocyte',
+            'MitochondrionAgent': 'Mitochondrion',
+            'AlphaSynucleinAgent': 'AlphaSynuclein'
+        }
+        
+        # Map each node to its cleaned type
         node_to_type = {}
+        unknown_count = 0
+        
         for node in self.current_graph.nodes():
             if isinstance(node, tuple) and len(node) == 2:
                 agent_id, state = node
             else:
                 agent_id = str(node)
-                state = str(node)
-            agent_type = type_map.get(agent_id, 'Unknown')
-            node_to_type[node] = (agent_type, state)
+                state = ''
+            
+            # Get type from type_map or infer from agent_id
+            agent_type = type_map.get(agent_id, '')
+            
+            # Extract base type from class name or agent_id
+            if 'Neuron' in agent_type or 'neuron' in str(agent_id):
+                clean_type = 'Neuron'
+            elif 'Microglia' in agent_type or 'microglia' in str(agent_id):
+                clean_type = 'Microglia'
+            elif 'Astrocyte' in agent_type or 'astrocyte' in str(agent_id):
+                clean_type = 'Astrocyte'
+            elif 'Mitochondrion' in agent_type or 'mito' in str(agent_id):
+                clean_type = 'Mitochondrion'
+            elif 'AlphaSyn' in agent_type or 'alpha' in str(agent_id):
+                clean_type = 'AlphaSynuclein'
+            else:
+                # Skip unknown types instead of adding them
+                continue
+            
+            node_to_type[node] = clean_type
         
-        # Add nodes (type, state) combinations
-        for node, (atype, state) in node_to_type.items():
-            type_node = (atype, state)
-            G_abstract.add_node(type_node, agent_type=atype, state=state)
+        # Count transitions between types
+        type_transitions = defaultdict(lambda: defaultdict(int))
         
-        # Add edges with weights
         for u, v, data in self.current_graph.edges(data=True):
+            if u not in node_to_type or v not in node_to_type:
+                continue  # Skip edges involving unknown types
+            
             type_u = node_to_type[u]
             type_v = node_to_type[v]
-            count = self._get_edge_count(data)
+            weight = self._get_edge_count(data)
             
-            if G_abstract.has_edge(type_u, type_v):
-                G_abstract[type_u][type_v]['weight'] += count
-            else:
-                G_abstract.add_edge(type_u, type_v, weight=count)
+            type_transitions[type_u][type_v] += weight
+        
+        # Add nodes and edges - skip any empty or unknown type names
+        for u_type, targets in type_transitions.items():
+            if u_type and u_type != 'Unknown':
+                G_abstract.add_node(u_type)
+            for v_type, weight in targets.items():
+                if v_type and v_type != 'Unknown':
+                    G_abstract.add_node(v_type)
+                    if u_type and u_type != 'Unknown':
+                        G_abstract.add_edge(u_type, v_type, weight=weight)
         
         self.current_graph = G_abstract
         return G_abstract
-    
+
     # ========================================================================
     # State-Based Abstraction
     # ========================================================================
-    
+
     def apply_state_abstraction(self) -> nx.DiGraph:
         """
         Apply state-based clustering.
         Groups all agents sharing the same state, regardless of type.
-        
-        Returns:
-            Abstracted graph G^(state) where nodes are state names
+        Shows the pathological cascade as a chain.
         """
         G_abstract = nx.DiGraph()
         
-        # Group nodes by state
-        state_groups = defaultdict(list)
-        for node in self.current_graph.nodes():
-            if isinstance(node, tuple) and len(node) == 2:
-                _, state = node
-            else:
-                state = str(node)
-            state_groups[state].append(node)
+        # Define the expected pathological cascade order
+        state_order = [
+            # α-synuclein cascade
+            'MONOMER', 'OLIGOMER', 'FIBRIL', 'MUTATED',
+            # Mitochondrion cascade
+            'EFFICIENT', 'DYSFUNCTIONAL', 'FRAGMENTED', 'PERMEABLE',
+            # Neuron cascade
+            'HEALTHY', 'STRESSED', 'MITO_DYSF', 'APOPTOTIC'
+        ]
         
-        # Add nodes (states)
-        for state, nodes in state_groups.items():
-            G_abstract.add_node(state, count=len(nodes))
+        # Collect all state transitions
+        transitions = defaultdict(lambda: defaultdict(int))
         
-        # Add edges between states
         for u, v, data in self.current_graph.edges(data=True):
-            u_state = u[1] if isinstance(u, tuple) else str(u)
-            v_state = v[1] if isinstance(v, tuple) else str(v)
-            count = self._get_edge_count(data)
-            
-            if G_abstract.has_edge(u_state, v_state):
-                G_abstract[u_state][v_state]['weight'] += count
+            # Extract state from node (which is (agent_id, state))
+            if isinstance(u, tuple) and len(u) == 2:
+                u_state = u[1]
             else:
-                G_abstract.add_edge(u_state, v_state, weight=count)
+                u_state = str(u)
+            
+            if isinstance(v, tuple) and len(v) == 2:
+                v_state = v[1]
+            else:
+                v_state = str(v)
+            
+            # Clean state names (remove class prefix if present)
+            u_state = u_state.split('.')[-1] if '.' in u_state else u_state
+            v_state = v_state.split('.')[-1] if '.' in v_state else v_state
+            
+            weight = self._get_edge_count(data)
+            transitions[u_state][v_state] += weight
+        
+        # Add nodes
+        for state in state_order:
+            if state in transitions or any(state in t for t in transitions.values()):
+                G_abstract.add_node(state)
+        
+        # Add edges with weights
+        for u_state, targets in transitions.items():
+            if u_state not in G_abstract:
+                G_abstract.add_node(u_state)
+            for v_state, weight in targets.items():
+                if v_state not in G_abstract:
+                    G_abstract.add_node(v_state)
+                G_abstract.add_edge(u_state, v_state, weight=weight)
         
         self.current_graph = G_abstract
         return G_abstract
-    
+
     # ========================================================================
     # Topological Abstraction (Cycle Contraction)
     # ========================================================================

@@ -438,6 +438,40 @@ class ParkinsonModel(mesa.Model):
                             action='affectSynapticVesicles'
                         )
     
+    def _process_neuron_neuron_propagation(self):
+        """
+        E_Neuron-Neuron: α-syn propagation between neighboring neurons.
+        When a neuron has oligomeric α-syn, it CAN spread to nearby neurons.
+        """
+        # Get all neurons
+        neurons = [a for a in self.agents if isinstance(a, NeuronAgent)]
+        
+        for neuron in neurons:
+            # Check if this neuron has toxic α-syn
+            has_toxic = any(a.state in [AlphaSynState.OLIGOMER, AlphaSynState.FIBRIL] 
+                        for a in neuron.alpha_synucleins)
+            
+            if has_toxic:
+                # Find neighboring neurons
+                neighbors = self.grid.get_neighbors(neuron.pos, moore=True, radius=2)
+                for neighbor in neighbors:
+                    if isinstance(neighbor, NeuronAgent) and neighbor != neuron:
+                        # Propagate toxicity to neighbor's α-syn
+                        for alpha in neighbor.alpha_synucleins:
+                            if alpha.state == AlphaSynState.MONOMER:
+                                old_state = alpha.state.name
+                                alpha.conf_change()  # Promote aggregation
+                                if self.logger:
+                                    self.logger.log_interaction(
+                                        step=self.steps,
+                                        src_agent=neuron,
+                                        action='propagate_alpha_syn',
+                                        tgt_agent=alpha,
+                                        tgt_old_state=old_state,
+                                        tgt_new_state=alpha.state.name
+                                    )
+                                break  # One propagation per step is enough
+    
     def _process_all_interactions(self):
         """Process all interactions in the correct order."""
         # Order matters! This sequence follows the causal chain:
@@ -463,8 +497,11 @@ class ParkinsonModel(mesa.Model):
         
         # 7. Microglia phagocytosis (clearance)
         self._process_microglia_phagocytosis()
+
+        # 8. Neuron-to-neuron propagation (NEW)
+        self._process_neuron_neuron_propagation()
         
-        # 8. Astrocyte interactions
+        # 9. Astrocyte interactions
         self._process_astrocyte_neuron_interactions()
         self._process_neuron_astrocyte_interactions()
         self._process_microglia_astrocyte_interactions()
